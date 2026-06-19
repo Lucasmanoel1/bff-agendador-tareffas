@@ -1,174 +1,43 @@
-# 🔀 BFF — Agendador de Tarefas
+# agendador-tarefas
+Microsserviço de gerenciamento de tarefas agendadas do sistema Agendador de Tarefas. Persiste tarefas em MongoDB, valida autenticação via JWT e expõe endpoints para criação, consulta, atualização e exclusão de tarefas, com filtro por período.
 
-**Backend for Frontend** da plataforma de agendamento de tarefas. Atua como porta de entrada única para o frontend, orquestrando chamadas para os três microserviços internos: `usuario`, `agendador-tarefas` e `notificacao`.
+## Stack
+- Java 17
+- Spring Boot
+- Spring Security + JWT (java-jwt)
+- Spring Data MongoDB
+- MongoDB
+- OpenFeign (comunicação com o serviço usuario)
+- MapStruct
+- Gradle
+- SonarQube
 
-Além de intermediar requisições, o BFF possui um **job agendado (CronService)** que executa automaticamente a cada intervalo configurado, busca tarefas com vencimento na próxima hora e dispara os e-mails de notificação.
+## API
+Todas as rotas exigem o header `Authorization` com um JWT válido emitido pelo serviço `usuario`.
 
----
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| POST | /tarefas | Criar uma nova tarefa |
+| GET | /tarefas | Listar todas as tarefas do usuário autenticado |
+| GET | /tarefas/eventos?dataInicial=&dataFinal= | Buscar tarefas pendentes em um período |
+| PUT | /tarefas?id= | Atualizar uma tarefa |
+| PATCH | /tarefas?id=&status= | Alterar apenas o status da tarefa |
+| DELETE | /tarefas?id= | Remover uma tarefa |
 
-## 🏗️ Arquitetura do sistema
+## Regras de negocio
+- Toda tarefa nasce com status **PENDENTE**.
+- Transições de status válidas: `PENDENTE → NOTIFICADO` e `PENDENTE → CANCELADO`.
+- A busca por período (`/tarefas/eventos`) retorna apenas tarefas com status PENDENTE.
+- O vínculo da tarefa com o usuário é resolvido a partir do token JWT.
 
-```
-Frontend
-    └── BFF (bff-agendador) :8083  ← você está aqui
-            ├── MS-Usuario      :8080  → PostgreSQL
-            ├── MS-Agendador    :8081  → MongoDB
-            └── MS-Notificacao  :8082  → SMTP (e-mail)
-```
-
-### Fluxo do job de notificação automática
-
-```
-[Cron - a cada intervalo]
-    → Login automático no MS-Usuario
-    → Consulta tarefas PENDENTES na próxima 1 hora (MS-Agendador)
-    → Para cada tarefa encontrada:
-        → Envia e-mail (MS-Notificacao)
-        → Atualiza status para NOTIFICADO (MS-Agendador)
-```
-
----
-
-## 🚀 Tecnologias
-
-| Tecnologia | Uso |
-|---|---|
-| Java 17 | Linguagem |
-| Spring Boot (Maven) | Framework |
-| Spring Cloud OpenFeign | Comunicação entre microserviços |
-| Spring Scheduling (`@Scheduled`) | Job de notificação automática |
-| Springdoc OpenAPI (Swagger) | Documentação |
-| Lombok | Redução de boilerplate |
-| Docker | Containerização |
-| GitHub Actions | CI/CD |
-
----
-
-## 📋 Endpoints
-
-### Usuário (`/usuario`)
-
-| Método | Rota | Descrição | Auth |
-|---|---|---|---|
-| `POST` | `/usuario` | Cadastra novo usuário | ❌ |
-| `POST` | `/usuario/login` | Realiza login e retorna token JWT | ❌ |
-| `GET` | `/usuario?email=` | Busca usuário por e-mail | ✅ |
-| `PUT` | `/usuario` | Atualiza dados do usuário | ✅ |
-| `DELETE` | `/usuario/{email}` | Remove usuário | ✅ |
-| `POST` | `/usuario/endereco` | Cadastra endereço | ✅ |
-| `PUT` | `/usuario/endereco?id=` | Atualiza endereço | ✅ |
-| `POST` | `/usuario/telefone` | Cadastra telefone | ✅ |
-| `PUT` | `/usuario/telefone?id=` | Atualiza telefone | ✅ |
-| `GET` | `/usuario/endereco/{cep}` | Consulta CEP via ViaCEP | ❌ |
-
-### Tarefas (`/tarefas`)
-
-| Método | Rota | Descrição | Auth |
-|---|---|---|---|
-| `POST` | `/tarefas` | Cria nova tarefa | ✅ |
-| `GET` | `/tarefas` | Lista tarefas do usuário | ✅ |
-| `GET` | `/tarefas/eventos?dataInicial=&dataFinal=` | Busca tarefas por período | ✅ |
-| `PUT` | `/tarefas?id=` | Atualiza tarefa | ✅ |
-| `PATCH` | `/tarefas?id=&status=` | Altera status da tarefa | ✅ |
-| `DELETE` | `/tarefas?id=` | Remove tarefa | ✅ |
-
-> ✅ = Requer header `Authorization: Bearer {token}`
-
----
-
-## ⚙️ Como executar (todos os serviços juntos)
-
-### Pré-requisitos
-- Docker e Docker Compose instalados
-- Os outros 3 repositórios clonados na mesma estrutura de pastas
-
-### Estrutura esperada de pastas
-
-```
-projetos/
-├── usuario/usuario/
-├── agendador-tarefas/agendador-tarefas/
-├── notificacao/notificacao/
-└── bff-agendador/bff-agendador/  ← docker-compose.yml aqui
-```
-
-### Subindo toda a stack
-
+## Executando localmente
+Requer MongoDB em `localhost:27017`.
 ```bash
-cd bff-agendador
-docker-compose up --build
+./gradlew bootRun
 ```
+Serviço sobe na porta **8081**.
 
-Isso sobe automaticamente: PostgreSQL, MongoDB, MS-Usuario, MS-Agendador, MS-Notificacao e o BFF.
+## Executando com Docker
+Este serviço faz parte de um ambiente multi-container. Consulte o repositório principal da organização [agendador-tarefas](https://github.com/Lucasmanoel1) para o `docker-compose.yml` completo.
 
-### Portas dos serviços
-
-| Serviço | Porta |
-|---|---|
-| BFF | `8083` |
-| MS-Usuario | `8080` |
-| MS-Agendador | `8081` |
-| MS-Notificacao | `8082` |
-| PostgreSQL | `5433` |
-| MongoDB | `27017` |
-
-### Variáveis de ambiente relevantes
-
-| Variável | Descrição |
-|---|---|
-| `USUARIO_URL` | URL do MS-Usuario |
-| `AGENDADOR_TAREFAS_URL` | URL do MS-Agendador |
-| `NOTIFICACAO_URL` | URL do MS-Notificacao |
-| `usuario.email` | E-mail usado pelo CronService para autenticar |
-| `usuario.senha` | Senha usada pelo CronService |
-| `cron.horario` | Expressão cron do job (ex: `0 */5 * * * *`) |
-
----
-
-## 📖 Documentação (Swagger)
-
-```
-http://localhost:8083/swagger-ui.html
-```
-
----
-
-## 🗂️ Estrutura do projeto
-
-```
-src/main/java/com/lucasmanoel/bffagendador/
-├── business/
-│   ├── CronService.java           # Job agendado de notificação automática
-│   ├── EmailService.java          # Chama MS-Notificacao via Feign
-│   ├── TarefasService.java        # Chama MS-Agendador via Feign
-│   ├── UsuarioService.java        # Chama MS-Usuario via Feign
-│   ├── dto/
-│   │   ├── in/                    # DTOs de entrada (Request)
-│   │   └── out/                   # DTOs de saída (Response)
-│   └── enums/
-│       └── StatusNotificacaoEnum.java
-├── controller/
-│   ├── TarefasController.java     # Endpoints de tarefas
-│   └── UsuarioController.java     # Endpoints de usuário
-└── infrastructure/
-    ├── client/
-    │   ├── EmailClient.java       # Feign → MS-Notificacao
-    │   ├── TarefasClient.java     # Feign → MS-Agendador
-    │   ├── UsuarioClient.java     # Feign → MS-Usuario
-    │   └── config/
-    │       ├── FeignConfig.java   # Configuração do Feign
-    │       └── FeignError.java    # Tratamento de erros do Feign
-    ├── configs/
-    │   └── CorsConfig.java        # Configuração de CORS
-    ├── exceptions/                # Exceções customizadas
-    └── security/
-        └── SecurityConfig.java    # Configuração de segurança
-```
-
----
-
-## 🔗 Repositórios dos microserviços
-
-- [usuario](https://github.com/Lucasmanoel1/usuario)
-- [agendador-tarefas](https://github.com/Lucasmanoel1/agendador-tarefas)
-- [notificacao](https://github.com/Lucasmanoel1/notificacao)
+> Este serviço não deve ser acessado diretamente pelo frontend — toda comunicação passa pelo [bff-agendador](https://github.com/Lucasmanoel1/bff-agendador-tarefas).
